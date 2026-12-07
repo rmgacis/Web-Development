@@ -11,6 +11,12 @@
 </head>
 
 <body>
+  <div id="loader" role="status" aria-live="polite">
+    <div class="ld-mark"><img src="assets/mllogo.png" alt="" width="40" height="40"></div>
+    <div class="ld-title">MLBB <span>Draft Arena</span></div>
+    <div class="ld-bar"><i id="ldFill"></i></div>
+    <div class="ld-text" id="ldText">Connecting to hero database…</div>
+  </div>
   <div class="stage container-fluid d-flex flex-column">
     <div class="brandline d-flex align-items-center justify-content-between flex-wrap gap-2">
       <div class="brand"><span class="brandmark"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"
@@ -73,10 +79,10 @@
     const Sequence = "xR xB xR xB xR xB pR pB pB pR pR pB xB xR xB xR pB pR pR pB".split(" ");
     const Phases = ["Banning", "Picking", "Banning", "Picking"];
     const $ = id => document.getElementById(id);
-    const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const cap = s => s[0].toUpperCase() + s.slice(1);
     let laneIcons = {}, heroes = [], byId = {}, step = 0, sel = null, lane = "all", query = "", me = null;
-    let bans = {B: [], R: []}, picks = {B: [], R: []}, history = [];
+    let bans = { B: [], R: [] }, picks = { B: [], R: [] }, history = [];
 
     async function loadHeroes() {
       const all = {};
@@ -90,9 +96,9 @@
         if (!records.length) break;
         records.forEach(r => {
           const d = r.data.hero.data;
-          (d.roadsort || []).filter(x => x && x.data).forEach(x => {laneIcons[String(x.data.road_sort_title).toLowerCase()] = x.data.road_sort_icon;});
+          (d.roadsort || []).filter(x => x && x.data).forEach(x => { laneIcons[String(x.data.road_sort_title).toLowerCase()] = x.data.road_sort_icon; });
           const t = (arr, k) => (arr || []).filter(x => x && x.data).map(x => String(x.data[k]).toLowerCase());
-          all[r.data.hero_id] = {id: r.data.hero_id, name: d.name, img: d.smallmap, roles: t(d.sortid, "sort_title"), lanes: t(d.roadsort, "road_sort_title")};
+          all[r.data.hero_id] = { id: r.data.hero_id, name: d.name, img: d.smallmap, roles: t(d.sortid, "sort_title"), lanes: t(d.roadsort, "road_sort_title") };
         });
         index++;
       }
@@ -100,16 +106,32 @@
       byId = all;
     }
 
-    const cur = () => step < Sequence.length ? {type: Sequence[step][0], side: Sequence[step][1]} : null;
+    const setLoad = (pct, txt) => { $("ldFill").style.width = pct + "%"; $("ldText").textContent = txt; };
+    const hideLoader = () => { $("loader").classList.add("done"); setTimeout(() => $("loader").classList.add("d-none"), 450); };
+    function preloadImages() {
+      const urls = [...new Set([...heroes.map(h => h.img), ...Object.values(laneIcons)].filter(Boolean))];
+      let done = 0;
+      return new Promise(resolve => {
+        if (!urls.length) return resolve();
+        const finish = () => {
+          done++; setLoad(15 + 85 * done / urls.length, `Loading heroes… ${done} / ${urls.length}`);
+          if (done === urls.length) resolve();
+        };
+        urls.forEach(u => { const i = new Image(); i.onload = i.onerror = finish; i.src = u; });
+        setTimeout(resolve, 20000);
+      });
+    }
+
+    const cur = () => step < Sequence.length ? { type: Sequence[step][0], side: Sequence[step][1] } : null;
     const used = () => new Set([...bans.B, ...bans.R, ...picks.B, ...picks.R].filter(x => x != null));
-    const img = h => `<img src="${esc(h.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+    const img = h => `<img src="${esc(h.img)}" alt="" onerror="this.style.visibility='hidden'">`;
 
     function bansHtml(side, c) {
       const act = c && c.side === side && c.type === "x";
       let h = "";
       for (let k = 0; k < 5; k++) {
         let id = bans[side][k], cls = "b";
-        if (id === undefined) {if (act && k === bans[side].length) {cls += " now"; if (sel) {id = sel; cls += " pv";} } }
+        if (id === undefined) { if (act && k === bans[side].length) { cls += " now"; if (sel) { id = sel; cls += " pv"; } } }
         else if (id !== null) cls += " on";
         h += `<div class="${cls}">${id == null ? (id === null ? "–" : "?") : img(byId[id])}</div>`;
       }
@@ -120,7 +142,7 @@
       let h = "";
       for (let k = 0; k < 5; k++) {
         let id = picks[side][k], cls = "p";
-        if (id === undefined && act && k === picks[side].length) {cls += " now"; if (sel) {id = sel; cls += " pv";} }
+        if (id === undefined && act && k === picks[side].length) { cls += " now"; if (sel) { id = sel; cls += " pv"; } }
         h += id != null ? `<div class="${cls} f"><i>${k + 1}</i>${img(byId[id])}<span>${esc(byId[id].name)}</span></div>` : `<div class="${cls}"><i>${k + 1}</i></div>`;
       }
       return h;
@@ -129,7 +151,7 @@
     function render() {
       if (!me) return;
       const c = cur(), L = me, R = me === "B" ? "R" : "B";
-      [["bansL", L], ["bansR", R]].forEach(([id, s]) => {$(id).className = "bans col-6 col-md-4 d-flex " + (id === "bansL" ? "order-2 order-md-1" : "order-3 justify-content-end") + " " + (s === "R" ? "red" : "blue"); $(id).innerHTML = bansHtml(s, c);});
+      [["bansL", L], ["bansR", R]].forEach(([id, s]) => { $(id).className = "bans col-6 col-md-4 d-flex " + (id === "bansL" ? "order-2 order-md-1" : "order-3 justify-content-end") + " " + (s === "R" ? "red" : "blue"); $(id).innerHTML = bansHtml(s, c); });
       [["pickL", L, ""], ["pickR", R, " rt"]].forEach(([id, s, x]) => {
         $(id).className = "picks d-flex flex-column col-6 col-md-3 col-xl-2 " + (id === "pickL" ? "order-1" : "order-2 order-md-3") + " " + (s === "R" ? "red" : "blue") + x;
         $(id).innerHTML = `<div class="team-label">${s === "R" ? "Red" : "Blue"} team ${s === me ? "· You" : "· Opponent"}</div>` + picksHtml(s, c);
@@ -138,7 +160,7 @@
         $("phase").textContent = Phases[step < 6 ? 0 : step < 12 ? 1 : step < 16 ? 2 : 3];
         $("sub").textContent = `${c.side === "R" ? "Red" : "Blue"} Side`;
         $("sub").style.color = c.side === "R" ? "#ff7a81" : "#78adff";
-      } else {$("phase").textContent = "Draft complete"; $("sub").textContent = "Both teams are set"; $("sub").style.color = "var(--gold)";}
+      } else { $("phase").textContent = "Draft complete"; $("sub").textContent = "Both teams are set"; $("sub").style.color = "var(--gold)"; }
 
       $("tabs").innerHTML = Lanes.map(([k, t]) => {
         const icon = k === "all" ? null : laneIcons[Object.keys(laneIcons).find(n => n.includes(k))];
@@ -163,11 +185,11 @@
     }
     document.addEventListener("click", e => {
       const l = e.target.closest("[data-lane]"), h = e.target.closest("[data-id]");
-      if (l) {lane = l.dataset.lane; render();}
-      if (h && !h.disabled) {sel = Number(h.dataset.id); render();}
+      if (l) { lane = l.dataset.lane; render(); }
+      if (h && !h.disabled) { sel = Number(h.dataset.id); render(); }
     });
-    $("search").addEventListener("input", e => {query = e.target.value; render();});
-    $("confirm").onclick = () => {if (sel) commit(sel);};
+    $("search").addEventListener("input", e => { query = e.target.value; render(); });
+    $("confirm").onclick = () => { if (sel) commit(sel); };
     $("skip").onclick = () => commit(null);
     $("undo").onclick = () => {
       if (!history.length) return;
@@ -175,22 +197,27 @@
       (last.type === "x" ? bans : picks)[last.side].pop();
       step--; sel = null; render();
     };
-    function showDraft(on) {$("picker").classList.toggle("d-none", on); $("welcomeKicker").classList.toggle("d-none", on); $("draft").classList.toggle("d-none", !on);}
+    function showDraft(on) { $("picker").classList.toggle("d-none", on); $("welcomeKicker").classList.toggle("d-none", on); $("draft").classList.toggle("d-none", !on); }
     document.querySelectorAll("[data-side]").forEach(b => b.onclick = () => {
       if (!heroes.length) return;
       me = b.dataset.side; showDraft(true); render();
     });
     $("reset").onclick = () => {
-      step = 0; sel = null; history = []; bans = {B: [], R: []}; picks = {B: [], R: []}; lane = "all"; query = ""; $("search").value = "";
+      step = 0; sel = null; history = []; bans = { B: [], R: [] }; picks = { B: [], R: [] }; lane = "all"; query = ""; $("search").value = "";
       me = null; showDraft(false);
       ["bansL", "bansR"].forEach(id => $(id).innerHTML = "");
       $("phase").textContent = "Custom draft"; $("sub").textContent = "Choose your side"; $("sub").style.color = "";
     };
-    loadHeroes().then(() => {$("sub").textContent = "Choose your side";}).catch(err => {
-      $("sub").textContent = "Could not load heroes";
-      $("error").classList.remove("d-none");
-      $("error").textContent = "The hero list failed to load (" + err.message + "). Check your connection, or whether the API allows requests from this page’s address, then refresh.";
-    });
+    setLoad(5, "Connecting to hero database…");
+    loadHeroes()
+      .then(() => { setLoad(15, "Loading heroes…"); return preloadImages(); })
+      .then(() => { $("sub").textContent = "Choose your side"; hideLoader(); })
+      .catch(err => {
+        hideLoader();
+        $("sub").textContent = "Could not load heroes";
+        $("error").classList.remove("d-none");
+        $("error").textContent = "The hero list failed to load (" + err.message + "). Check your connection, or whether the API allows requests from this page’s address, then refresh.";
+      });
   </script>
 </body>
 
